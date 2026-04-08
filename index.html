@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Wordle Redux</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            text-align: center;
+            margin: 0;
+            padding: 20px;
+            background-color: #f3f3f3;
+        }
+
+        h1 {
+            margin-bottom: 10px;
+        }
+
+        #wordleBoard {
+            width: 360px;
+            margin: 20px auto;
+        }
+
+        .wordRow {
+            margin-bottom: 8px;
+            font-size: 0;
+        }
+
+        .square {
+            display: inline-block;
+            width: 58px;
+            height: 58px;
+            line-height: 58px;
+            margin: 4px;
+            border: 2px solid #999;
+            background-color: white;
+            font-size: 28px;
+            font-weight: bold;
+            text-transform: uppercase;
+            vertical-align: top;
+        }
+
+        .green {
+            background-color: #6aaa64;
+            color: white;
+            border-color: #6aaa64;
+        }
+
+        .yellow {
+            background-color: #c9b458;
+            color: white;
+            border-color: #c9b458;
+        }
+
+        .gray {
+            background-color: #787c7e;
+            color: white;
+            border-color: #787c7e;
+        }
+
+        #letterBoard {
+            width: 620px;
+            margin: 20px auto;
+            font-size: 0;
+        }
+
+        .letterSquare {
+            display: inline-block;
+            width: 40px;
+            height: 40px;
+            line-height: 40px;
+            margin: 3px;
+            border: 1px solid #999;
+            background-color: white;
+            font-size: 18px;
+            font-weight: bold;
+            vertical-align: top;
+        }
+
+        @media (max-width: 700px) {
+            #wordleBoard {
+                width: 290px;
+            }
+
+            .square {
+                width: 46px;
+                height: 46px;
+                line-height: 46px;
+                font-size: 22px;
+            }
+
+            #letterBoard {
+                width: 330px;
+            }
+
+            .letterSquare {
+                width: 34px;
+                height: 34px;
+                line-height: 34px;
+                font-size: 16px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <h1>Wordle Redux</h1>
+    <p>Hard coded guesses against the word <strong>moody</strong></p>
+
+    <div id="app"></div>
+
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+
+    <script>
+        /* This function compares one guess to the answer */
+        function checkGuess(guessWord, answerWord) {
+            var colors;
+            var answerArray;
+            var guessArray;
+            var i;
+            var place;
+
+            colors = ["gray", "gray", "gray", "gray", "gray"];
+            answerArray = answerWord.toUpperCase().split("");
+            guessArray = guessWord.toUpperCase().split("");
+
+            /* First check for letters in the correct position */
+            for (i = 0; i < 5; i++) {
+                if (guessArray[i] == answerArray[i]) {
+                    colors[i] = "green";
+                    answerArray[i] = null;
+                    guessArray[i] = null;
+                }
+            }
+
+            /* Then check for correct letters in the wrong position */
+            for (i = 0; i < 5; i++) {
+                if (guessArray[i] != null) {
+                    place = answerArray.indexOf(guessArray[i]);
+
+                    if (place != -1) {
+                        colors[i] = "yellow";
+                        answerArray[place] = null;
+                    }
+                }
+            }
+
+            return colors;
+        }
+
+        /* This function creates the final used letter board data */
+        function makeUsedLetters(allGuesses) {
+            var alphabet;
+            var used;
+            var i;
+            var j;
+            var letter;
+            var color;
+            var oldColor;
+            var results;
+
+            alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+            used = {};
+
+            /* Go through each guess and save the strongest color */
+            for (i = 0; i < allGuesses.length; i++) {
+                for (j = 0; j < 5; j++) {
+                    letter = allGuesses[i].word[j].toUpperCase();
+                    color = allGuesses[i].colors[j];
+                    oldColor = used[letter];
+
+                    if (oldColor != "green") {
+                        if (color == "green") {
+                            used[letter] = "green";
+                        } else if (color == "yellow" && oldColor != "green") {
+                            used[letter] = "yellow";
+                        } else if (!oldColor) {
+                            used[letter] = "gray";
+                        }
+                    }
+                }
+            }
+
+            results = alphabet.map(function(oneLetter) {
+                return {
+                    letter: oneLetter,
+                    color: used[oneLetter] ? used[oneLetter] : ""
+                };
+            });
+
+            return results;
+        }
+
+        /* This React function makes one board square */
+        function Square(props) {
+            return React.createElement(
+                "div",
+                { className: "square " + props.color },
+                props.letter
+            );
+        }
+
+        /* This React function makes one row of 5 squares */
+        function Row(props) {
+            var boxes;
+
+            boxes = props.word.split("").map(function(ch, index) {
+                return React.createElement(Square, {
+                    key: index,
+                    letter: ch,
+                    color: props.colors[index]
+                });
+            });
+
+            return React.createElement(
+                "div",
+                { className: "wordRow" },
+                boxes
+            );
+        }
+
+        /* This React function makes one used letter square */
+        function LetterSquare(props) {
+            return React.createElement(
+                "div",
+                { className: "letterSquare " + props.color },
+                props.letter
+            );
+        }
+
+        /* This React function creates the whole assignment */
+        function WordleApp() {
+            var answer;
+            var guessWords;
+            var guessInfo;
+            var boardRows;
+            var emptyRows;
+            var usedLetters;
+            var usedRows;
+            var i;
+
+            answer = "MOODY";
+            guessWords = ["MIGHT", "FLOOD", "STRAY"];
+            guessInfo = [];
+
+            /* Score the three hard coded guesses */
+            for (i = 0; i < guessWords.length; i++) {
+                guessInfo.push({
+                    word: guessWords[i],
+                    colors: checkGuess(guessWords[i], answer)
+                });
+            }
+
+            /* Build the three filled rows */
+            boardRows = guessInfo.map(function(item, index) {
+                return React.createElement(Row, {
+                    key: index,
+                    word: item.word,
+                    colors: item.colors
+                });
+            });
+
+            /* Add three blank rows to make 6 total */
+            emptyRows = [0, 1, 2].map(function(num) {
+                return React.createElement(
+                    "div",
+                    { className: "wordRow", key: "blank" + num },
+                    [0, 1, 2, 3, 4].map(function(col) {
+                        return React.createElement(
+                            "div",
+                            { className: "square", key: col },
+                            ""
+                        );
+                    })
+                );
+            });
+
+            /* Build the used letter board */
+            usedLetters = makeUsedLetters(guessInfo);
+
+            usedRows = usedLetters.map(function(item, index) {
+                return React.createElement(LetterSquare, {
+                    key: index,
+                    letter: item.letter,
+                    color: item.color
+                });
+            });
+
+            return React.createElement(
+                "div",
+                null,
+                React.createElement("h2", null, "Wordle Board"),
+                React.createElement(
+                    "div",
+                    { id: "wordleBoard" },
+                    boardRows.concat(emptyRows)
+                ),
+                React.createElement("h2", null, "Used Letter Board"),
+                React.createElement(
+                    "div",
+                    { id: "letterBoard" },
+                    usedRows
+                )
+            );
+        }
+
+        var root = ReactDOM.createRoot(document.getElementById("app"));
+        root.render(React.createElement(WordleApp));
+    </script>
+</body>
+</html>
